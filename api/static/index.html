@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tienda · Sistema de gestión e-commerce</title>
+<style>
+  :root { --fondo:#f5f6f8; --tarjeta:#fff; --texto:#1d2330; --suave:#667085; --borde:#e3e6eb; --acento:#0f766e; --error:#b42318; --ok:#067647; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--fondo); color:var(--texto); font-size:14px; }
+  header { background:#111827; color:#fff; padding:14px 24px; display:flex; align-items:center; gap:16px; }
+  header h1 { font-size:18px; margin:0; font-weight:600; }
+  header span { color:#9ca3af; font-size:13px; }
+  header select { margin-left:auto; }
+  main { display:grid; grid-template-columns: 1.4fr 1fr; gap:16px; padding:16px 24px; max-width:1300px; margin:0 auto; }
+  section { background:var(--tarjeta); border:1px solid var(--borde); border-radius:10px; padding:16px; }
+  h2 { font-size:15px; margin:0 0 12px; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:7px 6px; border-bottom:1px solid var(--borde); }
+  th { color:var(--suave); font-weight:500; font-size:12px; }
+  td.num, th.num { text-align:right; font-variant-numeric: tabular-nums; }
+  input, select, button { font:inherit; padding:6px 8px; border:1px solid var(--borde); border-radius:6px; background:#fff; }
+  button { cursor:pointer; background:var(--acento); color:#fff; border-color:var(--acento); }
+  button.sec { background:#fff; color:var(--texto); border-color:var(--borde); }
+  button:disabled { opacity:.5; cursor:default; }
+  form.fila { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
+  form.fila input { flex:1; min-width:90px; }
+  .totales div { display:flex; justify-content:space-between; padding:3px 0; }
+  .totales .total { font-weight:700; font-size:16px; border-top:1px solid var(--borde); margin-top:4px; padding-top:6px; }
+  .estado { padding:2px 8px; border-radius:10px; font-size:12px; background:#eef2f6; }
+  .estado.pagado { background:#e0f2fe; } .estado.enviado { background:#fef3c7; } .estado.entregado { background:#dcfce7; } .estado.cancelado { background:#fee2e2; }
+  #aviso { position:fixed; bottom:16px; right:16px; padding:10px 14px; border-radius:8px; color:#fff; display:none; max-width:420px; }
+  .kpis { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:8px; }
+  .kpi { background:var(--fondo); border-radius:8px; padding:10px; }
+  .kpi b { display:block; font-size:18px; }
+  .kpi small { color:var(--suave); }
+  #pedidos td:nth-child(2), #pedidos td:last-child { white-space:nowrap; }
+  pre { background:#0b1020; color:#d1e7ff; padding:10px; border-radius:8px; font-size:12px; overflow:auto; margin:8px 0 0; }
+  .col { display:flex; flex-direction:column; gap:16px; }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tienda</h1><span>Sistema de gestión e-commerce · API REST en Go</span>
+  <label style="margin-left:auto;color:#d1d5db">Cliente:
+    <select id="cliente"></select>
+  </label>
+</header>
+
+<main>
+  <div class="col">
+    <section>
+      <h2>Catálogo</h2>
+      <input id="buscar" placeholder="Buscar producto…" style="width:100%;margin-bottom:8px">
+      <table>
+        <thead><tr><th>#</th><th>Producto</th><th>Categoría</th><th class="num">Precio</th><th class="num">Stock</th><th></th></tr></thead>
+        <tbody id="productos"></tbody>
+      </table>
+      <form class="fila" id="formProducto">
+        <input name="nombre" placeholder="Nombre" required>
+        <input name="categoria" placeholder="Categoría">
+        <input name="precio" type="number" step="0.01" placeholder="Precio" required>
+        <input name="stock" type="number" placeholder="Stock" required>
+        <button>Agregar producto</button>
+      </form>
+    </section>
+
+    <section>
+      <h2>Pedidos</h2>
+      <table>
+        <thead><tr><th>#</th><th>Cliente</th><th>Ítems</th><th class="num">Total</th><th>Estado</th><th>Acciones</th></tr></thead>
+        <tbody id="pedidos"></tbody>
+      </table>
+    </section>
+  </div>
+
+  <div class="col">
+    <section>
+      <h2>Carrito</h2>
+      <table>
+        <thead><tr><th>Producto</th><th class="num">Cant.</th><th class="num">Subtotal</th><th></th></tr></thead>
+        <tbody id="carrito"></tbody>
+      </table>
+      <div class="totales" id="totales"></div>
+      <button id="comprar" style="width:100%;margin-top:10px">Confirmar pedido</button>
+    </section>
+
+    <section>
+      <h2>Estadísticas</h2>
+      <div class="kpis" id="kpis"></div>
+      <table><thead><tr><th>Más vendidos</th><th class="num">Unid.</th><th class="num">Ingresos</th></tr></thead><tbody id="top"></tbody></table>
+    </section>
+
+    <section>
+      <h2>Prueba de concurrencia</h2>
+      <p style="color:var(--suave);margin:0 0 8px">Lanza muchas compras simultáneas (una goroutine por comprador) del mismo producto.</p>
+      <form class="fila" id="formSimulacion">
+        <select name="producto_id" id="simProducto"></select>
+        <input name="compradores" type="number" value="50" min="1" max="1000">
+        <button>Simular</button>
+      </form>
+      <pre id="simResultado">—</pre>
+    </section>
+
+    <section>
+      <h2>Clientes</h2>
+      <form class="fila" id="formCliente">
+        <input name="nombre" placeholder="Nombre" required>
+        <input name="correo" placeholder="Correo" required>
+        <input name="telefono" placeholder="Teléfono">
+        <input name="direccion" placeholder="Dirección" required>
+        <button>Registrar cliente</button>
+      </form>
+    </section>
+  </div>
+</main>
+<div id="aviso"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+// esc() evita inyección de HTML (XSS) al mostrar textos escritos por usuarios.
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const dinero = (n) => "$" + Number(n).toFixed(2);
+const siguiente = { pendiente: ["pagado", "cancelado"], pagado: ["enviado", "cancelado"], enviado: ["entregado"] };
+let clientes = [];
+
+// api() llama a un servicio web y convierte la respuesta JSON en objeto.
+async function api(metodo, ruta, cuerpo) {
+  const r = await fetch(ruta, {
+    method: metodo,
+    headers: cuerpo ? { "Content-Type": "application/json" } : {},
+    body: cuerpo ? JSON.stringify(cuerpo) : undefined,
+  });
+  if (r.status === 204) return null;
+  const datos = await r.json();
+  if (!r.ok) throw new Error(datos.error || r.statusText);
+  return datos;
+}
+
+function avisar(texto, error) {
+  const a = $("aviso");
+  a.textContent = texto;
+  a.style.background = error ? "var(--error)" : "var(--ok)";
+  a.style.display = "block";
+  clearTimeout(a._t);
+  a._t = setTimeout(() => (a.style.display = "none"), 3500);
+}
+
+const clienteActual = () => Number($("cliente").value);
+
+async function cargarClientes() {
+  clientes = await api("GET", "/api/clientes");
+  const previo = $("cliente").value;
+  $("cliente").innerHTML = clientes.map(c => `<option value="${c.id}">${esc(c.nombre)}</option>`).join("");
+  if (previo) $("cliente").value = previo;
+}
+
+async function cargarProductos() {
+  const q = $("buscar").value.trim();
+  const lista = await api("GET", "/api/productos" + (q ? "?q=" + encodeURIComponent(q) : ""));
+  $("productos").innerHTML = lista.map(p => `
+    <tr><td>${p.id}</td><td>${esc(p.nombre)}</td><td>${esc(p.categoria)}</td>
+    <td class="num">${dinero(p.precio)}</td><td class="num">${p.stock}</td>
+    <td style="white-space:nowrap"><button onclick="agregar(${p.id})" ${p.stock ? "" : "disabled"}>+ Carrito</button>
+    <button class="sec" onclick="reponer(${p.id})">+10</button>
+    <button class="sec" onclick="desactivar(${p.id})">✕</button></td></tr>`).join("");
+  if (!q) $("simProducto").innerHTML = lista.map(p => `<option value="${p.id}">${esc(p.nombre)} (stock ${p.stock})</option>`).join("");
+}
+
+async function cargarCarrito() {
+  if (!clienteActual()) return;
+  const c = await api("GET", `/api/clientes/${clienteActual()}/carrito`);
+  $("carrito").innerHTML = c.items.length ? c.items.map(i => `
+    <tr><td>${esc(i.nombre)}</td><td class="num">${i.cantidad}</td>
+    <td class="num">${dinero(i.cantidad * i.precio_unitario)}</td>
+    <td><button class="sec" onclick="quitar(${i.producto_id})">Quitar</button></td></tr>`).join("")
+    : `<tr><td colspan="4" style="color:var(--suave)">El carrito está vacío</td></tr>`;
+  const t = c.totales;
+  $("totales").innerHTML = `
+    <div><span>Subtotal</span><span>${dinero(t.subtotal)}</span></div>
+    <div><span>Descuento (10% desde $100)</span><span>-${dinero(t.descuento)}</span></div>
+    <div><span>IVA 15%</span><span>${dinero(t.impuestos)}</span></div>
+    <div class="total"><span>Total</span><span>${dinero(t.total)}</span></div>`;
+  $("comprar").disabled = !c.items.length;
+}
+
+async function cargarPedidos() {
+  const lista = await api("GET", "/api/pedidos");
+  const nombre = (id) => (clientes.find(c => c.id === id) || {}).nombre || id;
+  $("pedidos").innerHTML = lista.slice().reverse().slice(0, 15).map(p => `
+    <tr><td>${p.id}</td><td>${esc(nombre(p.cliente_id))}</td>
+    <td>${p.items.map(i => i.cantidad + "× " + esc(i.nombre)).join(", ")}</td>
+    <td class="num">${dinero(p.totales.total)}</td>
+    <td><span class="estado ${p.estado}">${p.estado}</span></td>
+    <td>${(siguiente[p.estado] || []).map(e => `<button class="sec" onclick="cambiarEstado(${p.id},'${e}')">${e}</button>`).join(" ")}</td></tr>`).join("")
+    || `<tr><td colspan="6" style="color:var(--suave)">Aún no hay pedidos</td></tr>`;
+}
+
+async function cargarEstadisticas() {
+  const e = await api("GET", "/api/estadisticas");
+  $("kpis").innerHTML = `
+    <div class="kpi"><b>${e.total_pedidos}</b><small>pedidos</small></div>
+    <div class="kpi"><b>${dinero(e.ingresos)}</b><small>ingresos</small></div>
+    <div class="kpi"><b>${dinero(e.ticket_promedio)}</b><small>ticket promedio</small></div>`;
+  $("top").innerHTML = e.mas_vendidos.map(v => `<tr><td>${esc(v.nombre)}</td><td class="num">${v.unidades}</td><td class="num">${dinero(v.ingresos)}</td></tr>`).join("")
+    || `<tr><td colspan="3" style="color:var(--suave)">Sin ventas</td></tr>`;
+}
+
+async function refrescar() {
+  await Promise.all([cargarProductos(), cargarCarrito(), cargarPedidos(), cargarEstadisticas()]);
+}
+
+// Envuelve una acción: si el servicio responde con error, lo muestra.
+const accion = (fn, ok) => async (...args) => {
+  try { await fn(...args); if (ok) avisar(ok); await refrescar(); }
+  catch (e) { avisar(e.message, true); }
+};
+
+window.agregar = accion((id) => api("POST", `/api/clientes/${clienteActual()}/carrito`, { producto_id: id, cantidad: 1 }), "Agregado al carrito");
+window.quitar = accion((id) => api("DELETE", `/api/clientes/${clienteActual()}/carrito/${id}`));
+window.reponer = accion((id) => api("POST", `/api/productos/${id}/stock`, { cantidad: 10 }), "Stock repuesto (+10)");
+window.desactivar = accion((id) => api("DELETE", `/api/productos/${id}`), "Producto desactivado");
+window.cambiarEstado = accion((id, estado) => api("PATCH", `/api/pedidos/${id}/estado`, { estado }), "Estado actualizado");
+$("comprar").onclick = accion(async () => {
+  const p = await api("POST", `/api/clientes/${clienteActual()}/pedidos`);
+  avisar(`Pedido #${p.id} creado por ${dinero(p.totales.total)}`);
+});
+
+$("formProducto").onsubmit = (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  accion(async () => {
+    await api("POST", "/api/productos", { nombre: f.get("nombre"), categoria: f.get("categoria"), precio: Number(f.get("precio")), stock: Number(f.get("stock")) });
+    ev.target.reset();
+  }, "Producto creado")();
+};
+
+$("formCliente").onsubmit = (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  accion(async () => {
+    const c = await api("POST", "/api/clientes", Object.fromEntries(f));
+    ev.target.reset();
+    await cargarClientes();
+    $("cliente").value = c.id;
+  }, "Cliente registrado")();
+};
+
+$("formSimulacion").onsubmit = (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  accion(async () => {
+    const r = await api("POST", "/api/simulaciones/compras", { cliente_id: clienteActual(), producto_id: Number(f.get("producto_id")), compradores: Number(f.get("compradores")) });
+    $("simResultado").textContent = JSON.stringify(r, null, 2);
+  })();
+};
+
+$("cliente").onchange = () => cargarCarrito().catch(e => avisar(e.message, true));
+$("buscar").oninput = () => cargarProductos();
+
+cargarClientes().then(refrescar).catch(e => avisar(e.message, true));
+</script>
+</body>
+</html>

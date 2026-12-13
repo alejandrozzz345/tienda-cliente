@@ -1,0 +1,138 @@
+classDiagram
+    direction LR
+    class Producto {
+        -id int
+        -nombre string
+        -categoria string
+        -precio float64
+        -stock int
+        -activo bool
+        +NuevoProducto(nombre, categoria, precio, stock) Producto
+        +ID() int
+        +Stock() int
+        +MarshalJSON() []byte
+        -validar() error
+    }
+    class RepositorioCatalogo {
+        <<interface>>
+        +Guardar(Producto) Producto
+        +BuscarPorID(id) Producto
+        +Actualizar(id, nombre, categoria, precio)
+        +Desactivar(id)
+        +DescontarStock(id, cantidad)
+        +ReponerStock(id, cantidad)
+        +Listar() []Producto
+        +BuscarPorNombre(texto) []Producto
+    }
+    class RepoMemoriaCatalogo {
+        -mu sync.RWMutex
+        -productos map~int, Producto~
+        -ultimoID int
+    }
+    class Cliente {
+        -id int
+        -nombre string
+        -correo string
+        -telefono string
+        -direccion string
+        +NuevoCliente(...) Cliente
+        +MarshalJSON() []byte
+        -validar() error
+    }
+    class RepositorioClientes {
+        <<interface>>
+        +Guardar(Cliente) Cliente
+        +BuscarPorID(id) Cliente
+        +Actualizar(id, ...)
+        +Listar() []Cliente
+    }
+    class RepoMemoriaClientes {
+        -mu sync.RWMutex
+        -clientes map~int, Cliente~
+        -porCorreo map~string, int~
+    }
+    class Carrito {
+        -mu sync.Mutex
+        -pago sync.Mutex
+        -items map~int, int~
+        +Agregar(productoID, cantidad)
+        +Quitar(productoID)
+        +Items() []Item
+        +Totales() Totales
+        +Vaciar()
+    }
+    class Item {
+        +ProductoID int
+        +Nombre string
+        +Cantidad int
+        +PrecioUnitario float64
+        +Subtotal() float64
+    }
+    class Totales {
+        +Subtotal float64
+        +Descuento float64
+        +Impuestos float64
+        +Total float64
+    }
+    class Pedido {
+        -id int
+        -clienteID int
+        -items []Item
+        -totales Totales
+        -estado Estado
+        -creado time.Time
+        +MarshalJSON() []byte
+    }
+    class Estado {
+        <<enumeration>>
+        pendiente
+        pagado
+        enviado
+        entregado
+        cancelado
+        +PuedePasarA(Estado) bool
+    }
+    class RepositorioPedidos {
+        <<interface>>
+        +Guardar(Pedido) Pedido
+        +BuscarPorID(id) Pedido
+        +Listar() []Pedido
+        +ListarPorCliente(id) []Pedido
+        +CambiarEstado(id, Estado) Pedido
+    }
+    class RepoPedidosMemoria {
+        -mu sync.RWMutex
+        -pedidos map~int, Pedido~
+    }
+    class Servicio {
+        -carritos map~int, *Carrito~
+        +Carrito(clienteID) Carrito
+        +Confirmar(clienteID) Pedido
+        +ComprarDirecto(clienteID, productoID, cantidad) Pedido
+        +CambiarEstado(pedidoID, Estado) Pedido
+        +Estadisticas() Resumen
+        +SimularCompras(clienteID, productoID, n) ResultadoSimulacion
+    }
+    class Servidor {
+        +Rutas() http.Handler
+        -manejadores HTTP (20 servicios)
+    }
+
+    RepositorioCatalogo <|.. RepoMemoriaCatalogo : implementa
+    RepositorioClientes <|.. RepoMemoriaClientes : implementa
+    RepositorioPedidos <|.. RepoPedidosMemoria : implementa
+    RepoMemoriaCatalogo o-- Producto
+    RepoMemoriaClientes o-- Cliente
+    RepoPedidosMemoria o-- Pedido
+    Pedido *-- Item
+    Pedido *-- Totales
+    Pedido --> Estado
+    Carrito ..> Item
+    Carrito --> RepositorioCatalogo : consulta precios
+    Servicio --> RepositorioCatalogo
+    Servicio --> RepositorioClientes
+    Servicio --> RepositorioPedidos
+    Servicio o-- Carrito
+    Servidor --> Servicio
+    Servidor --> RepositorioCatalogo
+    Servidor --> RepositorioClientes

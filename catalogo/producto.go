@@ -2,6 +2,7 @@
 package catalogo
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 )
@@ -69,3 +70,18 @@ func (p Producto) Categoria() string { return p.categoria }
 func (p Producto) Precio() float64   { return p.precio }
 func (p Producto) Stock() int        { return p.stock }
 func (p Producto) Activo() bool      { return p.activo }
+
+// MarshalJSON convierte el producto a JSON. encoding/json no puede leer
+// campos privados, así que se arma una estructura anónima con etiquetas
+// json. La encapsulación se mantiene: desde fuera nadie puede modificar
+// los campos, solo leerlos.
+func (p Producto) MarshalJSON() ([]byte, error) {
+	return json.Marshal(struct {
+		ID        int     `json:"id"`
+		Nombre    string  `json:"nombre"`
+		Categoria string  `json:"categoria"`
+		Precio    float64 `json:"precio"`
+		Stock     int     `json:"stock"`
+		Activo    bool    `json:"activo"`
+	}{p.id, p.nombre, p.categoria, p.precio, p.stock, p.activo})
+}

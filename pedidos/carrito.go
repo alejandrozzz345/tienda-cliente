@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"sync"
 
 	"tienda/catalogo"
 )
@@ -21,11 +22,12 @@ var ErrItemNoEncontrado = errors.New("el producto no está en el carrito")
 
 // Item es una línea del carrito: un producto con su cantidad y precio.
 // Es una copia de solo lectura: cambiarla no afecta al carrito.
+// Las etiquetas `json:"..."` indican el nombre de cada campo al serializar.
 type Item struct {
-	ProductoID     int
-	Nombre         string
-	Cantidad       int
-	PrecioUnitario float64
+	ProductoID     int     `json:"producto_id"`
+	Nombre         string  `json:"nombre"`
+	Cantidad       int     `json:"cantidad"`
+	PrecioUnitario float64 `json:"precio_unitario"`
 }
 
 // Subtotal de la línea (cantidad x precio).
@@ -35,16 +37,21 @@ func (i Item) Subtotal() float64 {
 
 // Totales agrupa los montos calculados de un carrito.
 type Totales struct {
-	Subtotal  float64
-	Descuento float64
-	Impuestos float64
-	Total     float64
+	Subtotal  float64 `json:"subtotal"`
+	Descuento float64 `json:"descuento"`
+	Impuestos float64 `json:"impuestos"`
+	Total     float64 `json:"total"`
 }
 
 // Carrito guarda los productos que un cliente quiere comprar.
 // Solo guarda ID -> cantidad; los precios se consultan al catálogo, así el
 // carrito nunca tiene un precio desactualizado.
+//
+// Tiene su propio candado porque, en la API, el mismo cliente podría enviar
+// dos peticiones a la vez (por ejemplo, dos pestañas del navegador).
 type Carrito struct {
+	mu        sync.Mutex           // protege items
+	pago      sync.Mutex           // evita confirmar el mismo carrito dos veces a la vez
 	productos catalogo.Repositorio // depende de la INTERFAZ, no de RepoMemoria
 	items     map[int]int
 }
@@ -65,6 +72,8 @@ func (c *Carrito) Agregar(productoID, cantidad int) error {
 	if err != nil {
 		return fmt.Errorf("agregar al carrito: %w", err)
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if !p.Activo() {
 		return fmt.Errorf("agregar al carrito el producto %d: %w", productoID, catalogo.ErrProductoInactivo)
 	}
@@ -80,6 +89,8 @@ func (c *Carrito) Agregar(productoID, cantidad int) error {
 
 // Quitar elimina por completo un producto del carrito.
 func (c *Carrito) Quitar(productoID int) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if _, ok := c.items[productoID]; !ok {
 		return fmt.Errorf("quitar producto %d del carrito: %w", productoID, ErrItemNoEncontrado)
 	}
@@ -89,13 +100,24 @@ func (c *Carrito) Quitar(productoID int) error {
 
 // EstaVacio indica si el carrito no tiene productos.
 func (c *Carrito) EstaVacio() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return len(c.items) == 0
+}
+
+// Vaciar elimina todos los productos (se usa después de confirmar un pedido).
+func (c *Carrito) Vaciar() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.items = make(map[int]int)
 }
 
 // Items devuelve las líneas del carrito ordenadas por ID de producto,
 // con el nombre y precio actuales del catálogo.
 // Se ordena porque los mapas de Go no tienen orden fijo.
 func (c *Carrito) Items() ([]Item, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	ids := make([]int, 0, len(c.items))
 	for id := range c.items {
 		ids = append(ids, id)
