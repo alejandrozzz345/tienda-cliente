@@ -4,9 +4,8 @@ API REST con interfaz web para administrar el catálogo, los clientes, los carri
 
 | Dato | Valor |
 |---|---|
-| Integrante | _[Nombre y apellido]_ |
-| Asignatura | _[Nombre de la asignatura]_ |
-| Docente | _[Nombre del docente]_ |
+| Integrante | Alejandro Zambrano |
+| Asignatura | Programacion orientada a objetos |
 | Fecha | 12 de diciembre de 2026 |
 | Repositorio | https://github.com/alejandrozzz345/tienda-cliente |
 
