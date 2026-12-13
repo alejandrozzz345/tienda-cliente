@@ -1,0 +1,7 @@
+# Binario generado por go build
+/tienda
+*.exe
+
+# Configuración local del editor
+.vscode/
+.idea/

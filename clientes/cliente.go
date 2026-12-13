@@ -2,6 +2,7 @@
 package clientes
 
 import (
+	"encoding/json"
 	"errors"
 	"net/mail"
 	"strings"
@@ -67,3 +68,14 @@ func (c Cliente) Nombre() string    { return c.nombre }
 func (c Cliente) Correo() string    { return c.correo }
 func (c Cliente) Telefono() string  { return c.telefono }
 func (c Cliente) Direccion() string { return c.direccion }
+
+// MarshalJSON convierte el cliente a JSON sin exponer sus campos privados.
+func (c Cliente) MarshalJSON() ([]byte, error) {
+	return json.Marshal(struct {
+		ID        int    `json:"id"`
+		Nombre    string `json:"nombre"`
+		Correo    string `json:"correo"`
+		Telefono  string `json:"telefono"`
+		Direccion string `json:"direccion"`
+	}{c.id, c.nombre, c.correo, c.telefono, c.direccion})
+}
